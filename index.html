@@ -1,0 +1,1965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beyond the Mirror III</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+body {
+    margin: 0;
+    background: #21182e;
+    overflow: hidden;
+}
+canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+}
+#controls {
+    position: fixed;
+    bottom: 20px;
+    left: 5%;
+    width: 90%;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    opacity: 0;
+    transition: opacity .5s;
+}
+body:hover #controls,
+#controls:focus-within {
+    opacity: 1;
+}
+button {
+    width: 52px;
+    height: 52px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 1px solid #ffffff88;
+    background: #ffffff22;
+    color: white;
+    font-size: 20px;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+}
+input {
+    flex: 1;
+    accent-color: #efd09b;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="canvas"></canvas>
+
+<audio id="music"
+       src="music.mpeg"
+       preload="auto">
+</audio>
+
+<div id="controls">
+    <button id="play">▶</button>
+    <input id="timeline"
+           type="range"
+           min="0"
+           max="59"
+           step=".01"
+           value="0">
+</div>
+
+<script>
+document.addEventListener("keydown", function(e) {
+    if (e.key.toLowerCase() === "h" && !e.repeat) {
+        const controls = document.getElementById("controls");
+
+        controls.style.visibility =
+            controls.style.visibility === "hidden"
+            ? "visible"
+            : "hidden";
+
+        document.activeElement.blur();
+    }
+});
+
+// A story about self-worth
+
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const music = document.getElementById("music");
+const play = document.getElementById("play");
+const timeline = document.getElementById("timeline");
+
+const PI = Math.PI;
+const TAU = PI * 2;
+
+let W, H, S;
+
+const clamp = x => Math.max(0, Math.min(1,x));
+const mix = (a,b,t) => a+(b-a)*t;
+
+function ease(a,b,t) {
+    let x = clamp((t-a)/(b-a));
+    return x*x*(3-2*x);
+}
+
+function resize() {
+    W = innerWidth;
+    H = innerHeight;
+    S = Math.min(W/1280,H/720);
+
+    let d = Math.min(devicePixelRatio || 1,2);
+
+    canvas.width = W*d;
+    canvas.height = H*d;
+
+    ctx.setTransform(d,0,0,d,0,0);
+}
+
+window.addEventListener("resize",resize);
+resize();
+
+
+// LYRIC TIMINGS
+
+const TIMES = [
+    0,
+    3.5,
+    6,
+    9,
+    17,     
+    21,     
+    24,
+    26,
+    29,
+    32,
+    34,
+    36,
+    41,
+    46,
+    52,
+    57,
+    60
+];
+
+// DRAWING UTILITIES
+
+function at(x,y,s,fn) {
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.scale(s,s);
+    fn();
+    ctx.restore();
+}
+
+function opacity(a,fn) {
+    ctx.save();
+    ctx.globalAlpha *= clamp(a);
+    fn();
+    ctx.restore();
+}
+
+function shape(d,fill,stroke,width=1) {
+    let p = new Path2D(d);
+
+    if(fill) {
+        ctx.fillStyle = fill;
+        ctx.fill(p);
+    }
+
+    if(stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = width;
+        ctx.stroke(p);
+    }
+}
+
+function oval(x,y,rx,ry,col) {
+    ctx.beginPath();
+    ctx.ellipse(x,y,rx,ry,0,0,TAU);
+    ctx.fillStyle = col;
+    ctx.fill();
+}
+
+function line(x,y,X,Y,col,w=1) {
+    ctx.beginPath();
+    ctx.moveTo(x,y);
+    ctx.lineTo(X,Y);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = w;
+    ctx.lineCap = "round";
+    ctx.stroke();
+}
+
+function glow(x,y,r,col,a=1) {
+    opacity(a,()=>{
+        let g = ctx.createRadialGradient(
+            x,y,0,x,y,r
+        );
+
+        g.addColorStop(0,col);
+        g.addColorStop(1,"transparent");
+
+        ctx.fillStyle = g;
+        ctx.fillRect(x-r,y-r,r*2,r*2);
+    });
+}
+
+function star(x,y,r,a=1) {
+    opacity(a,()=>at(x,y,r,()=>{
+        shape(
+            "M0 -1 Q.12 -.12 1 0 Q.12 .12 0 1 Q-.12 .12 -1 0 Q-.12 -.12 0 -1",
+            "#fff0c4"
+        );
+    }));
+}
+
+function heart(x,y,s,col="#f3b9c7") {
+    at(x,y,s,()=>{
+        shape(
+            "M0 5 C-30 -15 -15 -35 0 -18 C15 -35 30 -15 0 5Z",
+            col
+        );
+    });
+}
+
+function background(a,b,c) {
+    let g = ctx.createLinearGradient(0,0,W,H);
+
+    g.addColorStop(0,a);
+    g.addColorStop(.55,b);
+    g.addColorStop(1,c);
+
+    ctx.fillStyle = g;
+    ctx.fillRect(0,0,W,H);
+}
+
+function floor(col="#1b142b44") {
+    let g = ctx.createLinearGradient(
+        0,H*.76,0,H
+    );
+
+    g.addColorStop(0,"transparent");
+    g.addColorStop(1,col);
+
+    ctx.fillStyle = g;
+    ctx.fillRect(0,H*.76,W,H*.24);
+}
+
+
+// PARTICLES
+
+let seed = 9281;
+
+function random() {
+    seed = (1664525*seed+1013904223)>>>0;
+    return seed/4294967296;
+}
+
+const particles = Array.from(
+    {length:350},
+    ()=>[random(),random(),random(),random()]
+);
+
+function dust(t,col="#e9c9da",a=.5) {
+
+    for(let [x,y,z,p] of particles) {
+
+        opacity(
+            a*(.25+.5*z)*
+            (.7+.3*Math.sin(t+p*TAU)),
+            ()=>oval(
+                (x*W+Math.sin(t*.4+p*TAU)*20+W)%W,
+                ((y-t*.004*(z+.2)+10)%1)*H,
+                .5+z*1.5,
+                .5+z*1.5,
+                col
+            )
+        );
+    }
+}
+
+
+// CHARACTERS
+
+const women = [
+    {
+        skin:"#c88e79",
+        hair:"#332637",
+        dress:"#81708f",
+        width:1,
+        style:0
+    },
+    {
+        skin:"#80513f",
+        hair:"#211c2b",
+        dress:"#a58bb4",
+        width:1.18,
+        style:1
+    },
+    {
+        skin:"#e3b49c",
+        hair:"#754738",
+        dress:"#bb94a5",
+        width:.92,
+        style:2
+    },
+    {
+        skin:"#a96e52",
+        hair:"#30252e",
+        dress:"#9e9bbd",
+        width:1.2,
+        style:3
+    },
+    {
+        skin:"#efc6ad",
+        hair:"#775343",
+        dress:"#c7a68f",
+        width:.98,
+        style:4
+    }
+];
+
+
+// ANIMATED GIRL
+
+function girl(x,y,s,t,opt={}) {
+
+    let p = opt.person || women[0];
+    let pose = opt.pose || "sad";
+    let a = opt.alpha ?? 1;
+    let face = opt.face || 1;
+
+    opacity(a,()=>at(x,y,s,()=>{
+
+        ctx.scale(p.width*face,1);
+
+        const skin = p.skin;
+        const hair = p.hair;
+
+        let walking = pose==="walk";
+
+        let step = walking
+            ? Math.sin(t*7)*25
+            : 0;
+
+        let bob = walking
+            ? Math.abs(Math.sin(t*7))*4
+            : Math.sin(t*1.5)*1.5;
+
+        ctx.translate(0,-bob);
+
+        let sway = Math.sin(t*1.3)*7;
+
+        oval(0,275,78,12,"#160f2344");
+
+        // Hair
+
+        if(p.style===1) {
+
+            for(let i=0;i<28;i++) {
+
+                let q=i*TAU/28;
+
+                oval(
+                    Math.cos(q)*50,
+                    -130+Math.sin(q)*65,
+                    22,24,hair
+                );
+            }
+
+        } else {
+
+            shape(
+                `M-48 -158
+                 C-95 -100 -63 20 ${-82+sway} 92
+                 Q0 120 ${78+sway} 85
+                 C53 0 93 -115 43 -159Z`,
+                hair
+            );
+        }
+
+        // Moving legs
+
+        line(-19,176,-23+step,264,skin,17);
+        line(19,176,23-step,264,skin,17);
+
+        oval(-29+step,269,18,7,"#302636");
+        oval(29-step,269,18,7,"#302636");
+
+        // Neck
+
+        shape("M-14 -76 H14 V-31 H-14Z",skin);
+
+        // Animated arms
+
+        let left = [-52,96];
+        let right = [52,96];
+
+        let elbowL = [-57,35];
+        let elbowR = [57,35];
+
+        if(pose==="cheek" || pose==="cry") {
+
+            right=[34,-108];
+            elbowR=[83,-5];
+
+        } else if(pose==="reach") {
+
+            right=[135,-62];
+            elbowR=[85,-12];
+
+        } else if(pose==="makeup") {
+
+            right=[10,-88];
+            elbowR=[78,-12];
+
+        } else if(pose==="open") {
+
+            left=[-120,-5];
+            right=[120,-5];
+
+            elbowL=[-85,30];
+            elbowR=[85,30];
+
+        } else if(pose==="shy") {
+
+            left=[-5,70];
+            right=[5,70];
+
+        } else if(walking) {
+
+            left=[-52+step*.7,90];
+            right=[52-step*.7,90];
+        }
+
+        shape(
+            `M-40 -24 Q${elbowL[0]} ${elbowL[1]} ${left[0]} ${left[1]}`,
+            null,skin,18
+        );
+
+        shape(
+            `M40 -24 Q${elbowR[0]} ${elbowR[1]} ${right[0]} ${right[1]}`,
+            null,skin,18
+        );
+
+        // Flowing dress
+
+        let fabric = ctx.createLinearGradient(
+            -85,0,85,0
+        );
+
+        fabric.addColorStop(0,"#50445f");
+        fabric.addColorStop(.5,p.dress);
+        fabric.addColorStop(1,"#64536f");
+
+        shape(
+            `M-36 -43
+             Q-58 -33 -48 1
+             Q-29 39 -34 65
+             Q-52 116 ${-78+sway} 194
+             Q0 215 ${78+sway} 194
+             Q52 116 34 65
+             Q29 39 48 1
+             Q58 -33 36 -43
+             Q0 -14 -36 -43Z`,
+            fabric
+        );
+
+        for(let i=-3;i<=3;i++) {
+
+            shape(
+                `M${i*9} 67
+                 Q${i*15} 130 ${i*20+sway} 192`,
+                null,"#ffffff19",1.2
+            );
+        }
+
+        // Head movement
+
+        ctx.save();
+
+        ctx.translate(0,-75);
+
+        let tilt =
+            pose==="sad" || pose==="shy" || opt.sadExpression
+            ? -.07
+            : pose==="cheek"
+            ? .08
+            : 0;
+
+        ctx.rotate(tilt);
+        ctx.translate(0,75);
+
+        // Face
+
+        oval(-43,-113,8,13,skin);
+        oval(43,-113,8,13,skin);
+
+        shape(
+            "M-43 -141 C-52 -185 49 -185 43 -141 C47 -91 20 -67 0 -65 C-20 -67 -47 -91 -43 -141Z",
+            skin
+        );
+
+        glow(-28,-105,14,"#d78783",.25);
+        glow(28,-105,14,"#d78783",.25);
+
+        // Freckles
+
+        if(p.style===2 || p.style===4) {
+
+            for(let i=0;i<14;i++) {
+
+                oval(
+                    (i%7-3)*8,
+                    -109+Math.floor(i/7)*4,
+                    1,1,"#9d6655"
+                );
+            }
+        }
+
+        // Natural skin variation
+
+        if(p.style===3) {
+
+            oval(25,-105,12,9,"#e1b79b");
+            oval(31,-115,6,8,"#e1b79b");
+        }
+
+        let sad = [
+            "sad","cheek","cry","shy","makeup"
+        ].includes(pose) || opt.sadExpression;
+
+        let happy = [
+            "smile","open","walk","forced"
+        ].includes(pose) && !opt.sadExpression;
+
+        let blink = Math.pow(
+            Math.max(0,Math.sin(t*.8)),80
+        );
+
+        for(let side of [-1,1]) {
+
+            // Expressive eyebrows
+
+            shape(
+                `M${side*9} ${sad?-137:-132}
+                 Q${side*20} -138
+                 ${side*31} ${sad?-128:-131}`,
+                null,hair,2
+            );
+
+            // Eyes
+
+            shape(
+                `M${side*10} -119
+                 Q${side*21}
+                 ${-125+blink*8}
+                 ${side*31} -119`,
+                null,"#49313d",2
+            );
+
+            if(blink<.6) {
+
+                oval(
+                    side*20+(opt.look||0),
+                    sad?-117:-120,
+                    2.5,3.4,"#342631"
+                );
+            }
+        }
+
+        shape(
+            "M0 -116 Q-4 -104 1 -103",
+            null,"#885d59",1.2
+        );
+
+        // Changing facial expression
+
+        let mouth = happy
+            ? "M-10 -91 Q0 -79 10 -91"
+            : sad
+            ? "M-8 -86 Q0 -93 8 -86"
+            : "M-8 -88 Q0 -86 8 -88";
+
+        shape(mouth,null,"#92575d",1.8);
+
+        // Front hair
+
+        shape(
+            "M-45 -105 C-73 -145 -55 -188 -5 -190 C51 -197 70 -149 45 -104 C39 -145 16 -151 5 -168 C-6 -145 -38 -137 -45 -105Z",
+            hair
+        );
+
+        if(p.style===4) {
+            oval(37,-180,24,22,hair);
+        }
+
+        if(p.style===1) {
+
+            for(let i=0;i<8;i++) {
+
+                oval(
+                    -37+i*10,
+                    -174+Math.sin(i)*6,
+                    12,13,hair
+                );
+            }
+        }
+
+        for(let i=0;i<10;i++) {
+
+            shape(
+                `M${-25+i*5} -181
+                 Q${-60+i*4} -70
+                 ${-69+i*5+sway} 75`,
+                null,"#ffffff0e"
+            );
+        }
+
+        ctx.restore();
+
+        // Hands
+
+        oval(left[0],left[1],9,11,skin);
+        oval(right[0],right[1],9,11,skin);
+
+        // Makeup brush
+
+        if(pose==="makeup") {
+
+            line(10,-88,32,-75,"#a98470",4);
+            oval(9,-89,5,6,"#d4a2ad");
+        }
+
+        // Falling tears
+
+        if(pose==="cry" || pose==="forced") {
+
+            let fall=(t*.6)%1;
+
+            opacity(1-fall*.7,()=>{
+
+                at(28,-112+fall*55,1,()=>{
+
+                    shape(
+                        "M0 -6 Q-7 4 0 9 Q7 4 0 -6Z",
+                        "#c6dcf4"
+                    );
+                });
+            });
+        }
+
+    }));
+}
+
+function groundY(s=S) {
+    return H*.87-275*s;
+}
+
+
+// FLOWERS AND BOTANICAL DETAILS
+
+function flower(x,y,h,r,t,k=0,p=1) {
+
+    at(x,y,1,()=>{
+
+        let sway=Math.sin(t*.9+k)*7;
+
+        shape(
+            `M0 0 Q-10 ${-h*.5} ${sway} ${-h}`,
+            null,"#829780",1.8
+        );
+
+        for(let side of [-1,1]) {
+
+            shape(
+                `M0 ${-h*.45}
+                 Q${side*24} ${-h*.8}
+                 ${side*32} ${-h*.58}
+                 Q${side*10} ${-h*.45}
+                 0 ${-h*.45}Z`,
+                "#819580"
+            );
+        }
+
+        at(sway,-h,p,()=>{
+
+            for(let i=0;i<7;i++) {
+
+                ctx.save();
+                ctx.rotate(i*TAU/7+k);
+
+                oval(
+                    0,-r*.65,r*.43,r*.85,
+                    [
+                        "#f5d9d5",
+                        "#c8b6e6",
+                        "#f9dda5",
+                        "#a84e70"
+                    ][k%4]
+                );
+
+                ctx.restore();
+            }
+
+            oval(0,0,r*.3,r*.3,"#e9bc6b");
+        });
+    });
+}
+
+function garden(t,a=1) {
+
+    for(let i=0;i<95;i++) {
+
+        let [x,y,z,p]=particles[i];
+
+        let grow=clamp(a*1.5-p*.5);
+
+        if(grow<=0) continue;
+
+        at(
+            x*W,
+            H*(.91+Math.sin(p*TAU)*.07),
+            S,
+            ()=>flower(
+                0,0,
+                (30+y*115)*grow,
+                5+z*12,
+                t,i,grow
+            )
+        );
+    }
+}
+
+function vine(x,y,s,t,flip=1) {
+
+    at(x,y,s,()=>{
+
+        ctx.scale(flip,1);
+
+        shape(
+            "M0 0 C90 -100 -50 -230 90 -340",
+            null,"#bba47c",2
+        );
+
+        for(let i=0;i<12;i++) {
+
+            let yy=-i*27;
+            let xx=35+Math.sin(i*.65)*35;
+
+            ctx.save();
+            ctx.translate(xx,yy);
+            ctx.rotate(i%2?.8:-.8);
+
+            shape(
+                "M0 0 Q-32 -20 0 -45 Q24 -20 0 0Z",
+                "#667e6b","#bba47c",.7
+            );
+
+            ctx.restore();
+
+            if(i%3===0) {
+                flower(xx,yy,20,12,t,i);
+            }
+        }
+    });
+}
+
+function botanical(t) {
+
+    vine(W*.025,H*.97,S,t);
+    vine(W*.975,H*.97,S,t,-1);
+}
+
+
+// MIRROR
+
+function mirror(x,y,s,t,pose="sad") {
+
+    at(x,y,s,()=>{
+
+        glow(0,0,270,"#d9b77b",.18);
+
+        oval(0,0,151,224,"#75513f");
+        oval(0,0,145,218,"#d2ad72");
+        oval(0,0,137,210,"#302b43");
+
+        ctx.save();
+
+        ctx.beginPath();
+        ctx.ellipse(0,0,131,204,0,0,TAU);
+        ctx.clip();
+
+        let g=ctx.createLinearGradient(
+            -130,-200,130,200
+        );
+
+        g.addColorStop(0,"#a69caf");
+        g.addColorStop(1,"#373047");
+
+        ctx.fillStyle=g;
+        ctx.fillRect(-140,-210,280,420);
+
+        girl(0,-40,.85,t,{
+            pose:pose,
+            alpha:.9,
+            face:-1
+        });
+
+        shape(
+            "M-130 100 L130 -160 L130 -130 L-130 130Z",
+            "#ffffff0e"
+        );
+
+        ctx.restore();
+
+        for(let i=0;i<48;i++) {
+
+            let a=i*TAU/48;
+
+            oval(
+                Math.cos(a)*145,
+                Math.sin(a)*218,
+                3,3,"#f0d19b"
+            );
+        }
+
+        for(let i=0;i<8;i++) {
+
+            let a=i*TAU/8;
+
+            star(
+                Math.cos(a)*155,
+                Math.sin(a)*230,
+                7,.8
+            );
+        }
+    });
+}
+
+
+// BUTTERFLIES
+
+function butterfly(x,y,s,t,p) {
+
+    at(x,y,s,()=>{
+
+        let flap=.2+.8*Math.abs(
+            Math.sin(t*6+p)
+        );
+
+        for(let side of [-1,1]) {
+
+            ctx.save();
+            ctx.scale(side*flap,1);
+
+            let g=ctx.createLinearGradient(
+                0,0,25,-20
+            );
+
+            g.addColorStop(0,"#fff2c6");
+            g.addColorStop(1,"#c7a3e2");
+
+            shape(
+                "M0 0 C3 -20 25 -20 17 -2 C20 10 6 17 0 0Z",
+                g,"#ffe6b8",.7
+            );
+
+            ctx.restore();
+        }
+
+        line(0,-5,0,7,"#70536e");
+    });
+}
+
+function butterflies(t,a=1) {
+
+    for(let i=0;i<22;i++) {
+
+        let [x,y,z,p]=particles[i];
+
+        opacity(a,()=>butterfly(
+            ((x+t*.012)%1)*W,
+            (.15+y*.7)*H+
+            Math.sin(t+p*TAU)*35*S,
+            S*(.5+z),
+            t,p*TAU
+        ));
+    }
+}
+
+
+// SCENE 1
+
+function scene1(t,p) {
+
+    background(
+        "#302337",
+        "#674052",
+        "#9c7181"
+    );
+
+    glow(W*.65,H*.4,H*.5,"#e2b5b9",.2);
+
+    dust(t);
+    floor();
+
+    mirror(
+        W*.65,H*.48,S,t,"cheek"
+    );
+
+    girl(
+        W*.34,groundY(),S,t,{
+            pose:"cheek",
+            look:2
+        }
+    );
+
+    botanical(t);
+}
+
+
+// SCENE 2
+
+function scene2(t,p) {
+
+    background(
+        "#1e2c40",
+        "#35465f",
+        "#6d7b91"
+    );
+
+    floor();
+
+    // Distant city windows
+
+    for(let i=0;i<14;i++) {
+
+        let x=i*W/14;
+
+        let h=H*(.2+particles[i][0]*.4);
+
+        ctx.fillStyle="#17283b66";
+
+        ctx.fillRect(
+            x,H*.76-h,W/15,h
+        );
+
+        for(let j=0;j<5;j++) {
+
+            opacity(.15,()=>{
+
+                ctx.fillStyle="#e2c4a3";
+
+                ctx.fillRect(
+                    x+12,
+                    H*.76-h+20+j*30,
+                    9,13
+                );
+            });
+        }
+    }
+
+    // People passing behind her
+
+    for(let i=0;i<7;i++) {
+
+        let x=((i*.22+t*.045)%1.3-.15)*W;
+
+        girl(
+            x,
+            groundY(S*.76),
+            S*.76,
+            t+i,{
+                person:women[1+i%4],
+                pose:"walk",
+                alpha:.4
+            }
+        );
+    }
+
+    glow(W*.5,H*.5,H*.35,"#b4bad1",.12);
+
+    girl(
+        W*.5,groundY(),S,t,{
+            pose:"sad"
+        }
+    );
+
+    // Rain
+
+    for(let i=0;i<110;i++) {
+
+        let [x,y,z]=particles[i];
+
+        let yy=((y+t*.15)%1)*H;
+
+        line(
+            x*W,yy,
+            x*W-6,yy+17+z*12,
+            "#b6c9e033",1
+        );
+    }
+}
+
+// ===========================================
+// SCENE 3
+// Watching other girls receive compliments
+// ===========================================
+
+function scene3(t,p) {
+
+    background(
+        "#3e293f",
+        "#76536f",
+        "#bd91a5"
+    );
+
+    dust(t);
+    floor();
+
+    // Decorative arches
+
+    for(let i=0;i<3;i++) {
+
+        at(W*(.25+i*.25),H*.42,S,()=>{
+
+            shape(
+                "M-120 200 V-50 Q0 -250 120 -50 V200",
+                null,"#d7b8ba44",2
+            );
+        });
+    }
+
+    girl(
+        W*.23,groundY(),S,t,{
+            pose:"sad",
+            look:3
+        }
+    );
+
+    let xs=[.53,.69,.84];
+
+    xs.forEach((x,i)=>{
+
+        girl(
+            W*x,
+            groundY(S*.87),
+            S*.87,t+i,{
+                person:women[i+1],
+                pose:i===1?"open":"smile"
+            }
+        );
+    });
+
+    // Compliments represented by hearts
+
+    for(let i=0;i<9;i++) {
+
+        let f=(t*.35+i*.13)%1;
+
+        opacity(Math.sin(f*PI),()=>{
+
+            heart(
+                W*(.55+i%3*.13),
+                H*.36-f*H*.22,
+                S*(.25+.12*Math.sin(f*PI))
+            );
+        });
+    }
+
+    botanical(t);
+}
+
+
+// SCENE 4
+
+function scene4(t,p) {
+
+    background(
+        "#1e3031",
+        "#344c43",
+        "#7e8470"
+    );
+
+    dust(t);
+    floor();
+
+    // Feminine marble sculpture on a carved pedestal
+    at(W*.69,H*.48,S,()=>{
+        glow(0,0,280,"#e7d8b8",.25);
+        shape("M-105 180 H105 L120 200 H-120Z", "#b4a99a");
+        shape("M-120 200 H120 V222 H-120Z", "#ded4c4", "#f6e9d5",2);
+        // Carved hair, shoulders and flowing marble drapery
+        shape("M-45 -170 C-105 -155 -88 -35 -102 40 Q0 75 102 40 C83 -35 100 -155 45 -170Z", "#aaa49b", "#e5ded2",2);
+        shape("M-20 -65 L-22 -24 Q-65 -25 -78 8 L-90 95 Q-84 109 -71 99 L-48 37 Q-30 68 -39 94 L-73 180 H73 L39 94 Q30 68 48 37 L71 99 Q84 109 90 95 L78 8 Q65 -25 22 -24 L20 -65Z", "#e0d8cb", "#f7eee1",2);
+        shape("M-48 -26 Q0 12 48 -26 Q25 48 39 94 L73 180 H-73 L-39 94 Q-25 48 -48 -26Z", "#cec5b8", "#f1e8dc",2);
+        shape("M-44 -140 C-48 -185 48 -185 44 -140 C48 -95 23 -67 0 -65 C-23 -67 -48 -95 -44 -140Z", "#e9e1d5", "#faf1e6",2);
+        shape("M-48 -118 Q-76 -174 -18 -190 Q46 -206 57 -145 L43 -112 Q35 -150 4 -167 Q-18 -137 -48 -118Z", "#bdb5a9", "#eee6da",2);
+        shape("M-31 -131 Q-20 -137 -9 -131 M9 -131 Q20 -137 31 -131 M-30 -119 Q-20 -124 -10 -119 M10 -119 Q20 -124 30 -119 M0 -119 L-5 -102 L3 -101 M-13 -88 Q0 -82 13 -88", null,"#9c9387",2);
+        for(let i=-3;i<=3;i++) {
+            shape(`M${i*8} 60 Q${i*12} 125 ${i*19} 178`,null,"#a99f92",1.5);
+        }
+        shape("M-54 -154 Q-76 -65 -64 24 M54 -154 Q76 -65 64 24",null,"#eee6da",2);
+    });
+
+    girl(
+        W*mix(.27,.42,p),
+        groundY(),S,t,{
+            pose:p<.35?"walk":"reach",
+            look:3
+        }
+    );
+
+    botanical(t);
+}
+
+
+// SCENE 5
+
+function scene5(t,p) {
+
+    background(
+        "#141a35",
+        "#303054",
+        "#71628b"
+    );
+
+    let x=W*.5;
+    let y=groundY();
+
+    glow(x,y,H*.65,"#c3a2dd",.25);
+
+    for(let i=0;i<160;i++) {
+
+        let [a,b,z,q]=particles[i];
+
+        let ang=a*TAU+t*.12;
+        let r=(100+b*320)*S;
+
+        star(
+            x+Math.cos(ang)*r,
+            y+Math.sin(ang)*r*.75,
+            1+z*3,
+            .4+.5*Math.sin(t+q*TAU)**2
+        );
+    }
+
+    girl(x,y,S,t,{pose:"sad"});
+
+    glow(
+        x,y+7*S,
+        120*S,"#ffdb9b",.6
+    );
+
+    star(x,y+7*S,10*S);
+
+    garden(t,.35);
+}
+
+// SCENE 6
+
+function scene6(t,p) {
+
+    background(
+        "#403852",
+        "#776a91",
+        "#c1a8c7"
+    );
+
+    dust(t);
+    floor();
+
+    girl(
+        W*.4,groundY(),S,t,{
+            pose:"shy",
+            look:2
+        }
+    );
+
+    girl(
+        W*mix(.78,.62,p),
+        groundY(),S,t,{
+            person:women[1],
+            pose:"reach",
+            face:-1
+        }
+    );
+
+    // A flower offered with kindness
+
+    at(W*.51,H*.49,S,()=>{
+
+        flower(0,0,60,14,t,0);
+    });
+
+    opacity(p,()=>{
+
+        heart(
+            W*.55,H*.25,
+            S*.6,"#f5c9c7"
+        );
+    });
+
+    botanical(t);
+}
+
+
+// SCENE 7
+
+function scene7(t,p) {
+
+    background(
+        "#201726",
+        "#382334",
+        "#6d4255"
+    );
+
+    let x=W*.5;
+    let y=groundY();
+
+    girl(x,y,S,t,{pose:"sad"});
+
+    glow(x,y+7*S,90*S,"#ffdb9b",.35);
+
+    for(let i=0;i<8;i++) {
+
+        let yy=H*.2+i*H*.085;
+
+        shape(
+            `M${W*.12} ${yy}
+             C${W*.35} ${yy+60*Math.sin(t+i)}
+             ${W*.65} ${yy-60}
+             ${W*.88} ${yy+20}`,
+            null,
+            i%2?"#2a2034bb":"#503247bb",
+            (10+i)*S
+        );
+    }
+
+    dust(t,"#c7a0bd",.3);
+}
+
+
+// SCENE 8
+
+function scene8(t,p) {
+
+    background(
+        "#2e172b",
+        "#652c40",
+        "#a86478"
+    );
+
+    dust(t);
+
+    girl(
+        W*.5,
+        groundY(S*1.15),
+        S*1.15,t,{
+            pose:p<.25
+                ?"cry"
+                :p<.75
+                ?"forced"
+                :"sad"
+        }
+    );
+
+    opacity(
+        Math.sin(p*PI)*.7,
+        ()=>{
+
+            girl(
+                W*.2,
+                groundY(S*.8),
+                S*.8,t,{
+                    person:women[2],
+                    pose:"walk"
+                }
+            );
+
+            girl(
+                W*.8,
+                groundY(S*.8),
+                S*.8,t,{
+                    person:women[3],
+                    pose:"smile"
+                }
+            );
+        }
+    );
+
+    botanical(t);
+}
+
+
+// SCENE 9
+
+function scene9(t,p) {
+
+    background(
+        "#171422",
+        "#292234",
+        "#4d3a55"
+    );
+
+    let x=W*.5;
+    let y=groundY();
+
+    girl(x,y,S,t,{pose:"shy"});
+
+    // Tangled ribbons of emotional pressure
+
+    for(let i=0;i<9;i++) {
+
+        at(x,y+45*S,S,()=>{
+
+            ctx.rotate(i*.6+t*.08);
+
+            shape(
+                `M-100 0
+                 C-180 -130 160 -130 110 0
+                 C80 130 -160 130 -100 0`,
+                null,"#a581a266",2.5
+            );
+        });
+    }
+
+    dust(t,"#bca4c6",.25);
+}
+
+
+// SCENE 10
+
+function scene10(t,p) {
+
+    background(
+        "#4b2c41",
+        "#936579",
+        "#cfa4b2"
+    );
+
+    dust(t);
+
+    mirror(
+        W*.65,H*.46,S,t,"forced"
+    );
+
+    girl(
+        W*.34,groundY(),S,t,{
+            pose:"makeup"
+        }
+    );
+
+    // Vanity table
+
+    at(W*.66,H*.81,S,()=>{
+
+        shape(
+            "M-185 -15 H185 V0 H-185Z",
+            "#8d665b"
+        );
+
+        line(-160,0,-160,95,"#8d665b",8);
+        line(160,0,160,95,"#8d665b",8);
+
+        for(let i=0;i<6;i++) {
+
+            let x=-110+i*40;
+
+            shape(
+                `M${x} -15 h18 v-36 h-18Z`,
+                ["#d5b6bf","#b38398","#d9c3a8"][i%3]
+            );
+
+            shape(
+                `M${x+3} -51 h12 v-8 h-12Z`,
+                "#d4b77e"
+            );
+        }
+    });
+
+    botanical(t);
+}
+
+// SCENE 11
+
+function scene11(t,p) {
+
+    background(
+        "#43273b",
+        "#795168",
+        "#a97b8c"
+    );
+
+    dust(t);
+
+    girl(
+        W*.5,
+        groundY(S*1.2),
+        S*1.2,t,{
+            pose:p<.45?"forced":"cry"
+        }
+    );
+
+    // Floating porcelain mask
+
+    opacity(.65,()=>{
+
+        at(W*.76,H*.39,S*.8,()=>{
+
+            shape(
+                `M-65 -45
+                 C-65 -100 65 -100 65 -45
+                 C80 35 35 85 0 90
+                 C-35 85 -80 35 -65 -45Z`,
+                "#e9d8cf"
+            );
+
+            shape(
+                "M-45 -20 Q-25 -45 -8 -20 M8 -20 Q25 -45 45 -20",
+                null,"#9d778a",3
+            );
+
+            shape(
+                "M-25 35 Q0 70 25 35",
+                null,"#ac7185",3
+            );
+
+            shape(
+                "M30 -70 L12 -35 25 -10 0 20 10 45 0 90",
+                null,"#967d91",1.5
+            );
+        });
+    });
+}
+
+
+// SCENE 12
+
+function scene12(t,p) {
+
+    background(
+        "#111527",
+        "#171b35",
+        "#443951"
+    );
+
+    floor("#10101d88");
+
+    let x=W*.69;
+    let y=H*.48;
+
+    let light=ease(0,.65,p);
+
+    glow(
+        x,y,
+        H*.65,
+        "#ffda94",
+        light*.6
+    );
+
+    // Golden doorway
+
+    at(x,y,S,()=>{
+
+        let g=ctx.createLinearGradient(
+            0,-230,0,230
+        );
+
+        g.addColorStop(0,"#fff5cf");
+        g.addColorStop(.5,"#f3d18b");
+        g.addColorStop(1,"#e4b28b");
+
+        opacity(light,()=>{
+
+            shape(
+                "M-120 230 V-70 Q-120 -240 0 -240 Q120 -240 120 -70 V230Z",
+                g,"#ffe4ae",5
+            );
+
+            shape(
+                "M-140 230 V-70 Q-140 -260 0 -260 Q140 -260 140 -70 V230",
+                null,"#e7c388",2
+            );
+        });
+    });
+
+    for(let i=0;i<130;i++) {
+
+        let [a,b,z,q]=particles[i];
+
+        star(
+            x+Math.cos(a*TAU+t*.2)*b*250*S,
+            y+Math.sin(a*TAU+t*.2)*b*280*S,
+            1+z*3,
+            light
+        );
+    }
+
+    // She walks towards the doorway
+
+    girl(
+        W*mix(.25,.68,ease(0,1,p)),
+        groundY(),
+        S*mix(1,.85,p),
+        t,{
+            pose:p<.25?"reach":"walk",
+            sadExpression:true
+        }
+    );
+
+    // Light fills the scene
+
+    opacity(ease(.8,1,p)*.7,()=>{
+
+        ctx.fillStyle="#ffe9b9";
+        ctx.fillRect(0,0,W,H);
+    });
+}
+
+// SCENE 13
+
+function scene13(t,p) {
+
+    background(
+        "#a38bbd",
+        "#e9b9c6",
+        "#f2caa4"
+    );
+
+    glow(
+        W*.5,H*.4,
+        H*.7,
+        "#fff0c1",.55
+    );
+
+    dust(t,"#fff1cb",.8);
+
+    girl(
+        W*.5,groundY(),S,t,{
+            pose:p<.35?"shy":"smile"
+        }
+    );
+
+    // Her appearance stays exactly the same
+
+    glow(
+        W*.5,
+        groundY()+7*S,
+        130*S,
+        "#ffe2a1",.5
+    );
+
+    star(
+        W*.5,
+        groundY()+7*S,
+        9*S
+    );
+
+    garden(t,ease(0,.8,p));
+    butterflies(t,ease(.1,.8,p));
+
+    botanical(t);
+}
+
+
+// SCENE 14
+
+function scene14(t,p) {
+
+    background(
+        "#718f85",
+        "#b8c5a4",
+        "#ebc7b4"
+    );
+
+    glow(
+        W*.6,H*.4,
+        H*.65,
+        "#fff0c1",.4
+    );
+
+    dust(t,"#fff0c4",.8);
+
+    let xs=[.52,.69,.85];
+
+    xs.forEach((x,i)=>{
+
+        girl(
+            W*x,
+            groundY(S*.9),
+            S*.9,t+i,{
+                person:women[i+1],
+                pose:i===0?"open":"smile"
+            }
+        );
+    });
+
+    girl(
+        W*mix(.16,.37,ease(0,.75,p)),
+        groundY(),S,t,{
+            pose:p<.65?"walk":"open"
+        }
+    );
+
+    for(let i=0;i<12;i++) {
+
+        let f=(t*.3+i*.1)%1;
+
+        opacity(
+            Math.sin(f*PI)*.7,
+            ()=>heart(
+                W*(.4+particles[i][0]*.4),
+                H*.42-f*H*.2,
+                S*.35
+            )
+        );
+    }
+
+    garden(t,1);
+    butterflies(t,1);
+}
+
+
+// ENDING
+
+function finale(t,p) {
+
+    background(
+        "#493970",
+        "#ae80a9",
+        "#ecb69c"
+    );
+
+    glow(
+        W*.5,H*.65,
+        H*.75,
+        "#ffd19a",.5
+    );
+
+    dust(t,"#fff0cb",.8);
+
+    // Golden particles
+
+    for(let i=0;i<350;i++) {
+
+        let [a,b,z,q]=particles[i];
+
+        let ang=a*TAU+t*.06;
+        let r=b*650*S;
+
+        star(
+            W*.5+Math.cos(ang)*r,
+            H*.48+Math.sin(ang)*r*.7,
+            1+z*2.5,
+            .4+.5*Math.sin(t+q*TAU)**2
+        );
+    }
+
+    // All women stand together
+
+    let xs=[.14,.29,.71,.86];
+    let scales=[.75,.85,.88,.72];
+
+    for(let i=0;i<4;i++) {
+
+        let s=S*scales[i];
+
+        girl(
+            W*xs[i],
+            groundY(s),
+            s,t+i,{
+                person:women[i+1],
+                pose:"smile",
+                alpha:ease(0,.45,p)
+            }
+        );
+    }
+
+    // The same main character
+
+    girl(
+        W*.5,
+        groundY(),S,t,{
+            pose:"smile"
+        }
+    );
+
+    glow(
+        W*.5,
+        groundY()+7*S,
+        120*S,
+        "#ffdca0",.5
+    );
+
+    star(
+        W*.5,
+        groundY()+7*S,
+        8*S
+    );
+
+    garden(t,1);
+    butterflies(t,1);
+
+    // Constellation
+
+    let points=[
+        [.14,.32],
+        [.29,.24],
+        [.5,.15],
+        [.71,.23],
+        [.86,.32]
+    ];
+
+    let a=ease(0,.8,p);
+
+    opacity(a,()=>{
+
+        for(let i=0;i<160;i++) {
+
+            let [x,y,z,q]=particles[i];
+
+            star(
+                x*W,
+                y*H*.7,
+                1+z*1.4,
+                .4+.5*Math.sin(t+q*TAU)**2
+            );
+        }
+
+        for(let i=1;i<points.length;i++) {
+
+            line(
+                points[i-1][0]*W,
+                points[i-1][1]*H,
+                points[i][0]*W,
+                points[i][1]*H,
+                "#ffe4b188",
+                1.2*S
+            );
+        }
+
+        for(let [x,y] of points) {
+
+            glow(
+                x*W,y*H,
+                42*S,
+                "#ffdf9f",.7
+            );
+
+            star(
+                x*W,y*H,
+                9*S
+            );
+        }
+    });
+}
+
+
+// POST-CHORUS
+
+function postChorus(t,p) {
+
+    background(
+        "#493970",
+        "#ae80a9",
+        "#ecb69c"
+    );
+
+    ctx.save();
+
+    let zoom=mix(1,.92,p);
+
+    ctx.translate(W*.5,H*.5);
+    ctx.scale(zoom,zoom);
+    ctx.translate(-W*.5,-H*.5);
+
+    finale(t,1);
+
+    ctx.restore();
+
+    dust(t,"#fff0c4",.8);
+
+    // Floating petals
+
+    for(let i=0;i<30;i++) {
+
+        let [x,y,z,q]=particles[i];
+
+        at(
+            x*W,
+            ((y-t*.015+10)%1)*H,
+            S*(.4+z),
+            ()=>{
+
+                ctx.rotate(t*.4+q*TAU);
+
+                shape(
+                    "M0 -12 Q20 -8 10 12 Q-10 15 0 -12Z",
+                    "#f6d2dd99"
+                );
+            }
+        );
+    }
+}
+
+
+// ANIMATION ENGINE
+
+const SCENES = [
+    scene1,
+    scene2,
+    scene3,
+    scene4,
+    scene5,
+    scene6,
+    scene7,
+    scene8,
+    scene9,
+    scene10,
+    scene11,
+    scene12,
+    scene13,
+    scene14,
+    finale,
+    postChorus
+];
+
+function render() {
+
+    let duration =
+        Number.isFinite(music.duration)
+        && music.duration>0
+        ? music.duration
+        : 59;
+
+    let t=music.currentTime/duration*59;
+
+    t=Math.min(59,t);
+
+    timeline.value=t;
+
+    let index=0;
+
+    while(
+        index<SCENES.length-1 &&
+        t>=TIMES[index+1]
+    ) {
+        index++;
+    }
+
+    let progress=clamp(
+        (t-TIMES[index])/
+        (TIMES[index+1]-TIMES[index])
+    );
+
+    ctx.clearRect(0,0,W,H);
+
+    SCENES[index](t,progress);
+
+    // Soft transitions between lyric lines
+
+    if(index>0) {
+
+        let elapsed=t-TIMES[index];
+
+        if(elapsed<.55) {
+
+            opacity(
+                1-ease(0,.55,elapsed),
+                ()=>SCENES[index-1](t,1)
+            );
+        }
+    }
+
+    // Cinematic vignette
+
+    let v=ctx.createRadialGradient(
+        W*.5,H*.5,
+        Math.min(W,H)*.23,
+        W*.5,H*.5,
+        Math.max(W,H)*.68
+    );
+
+    v.addColorStop(0,"transparent");
+    v.addColorStop(
+        1,
+        index<12?"#100c2466":"#39203b33"
+    );
+
+    ctx.fillStyle=v;
+    ctx.fillRect(0,0,W,H);
+
+    requestAnimationFrame(render);
+}
+
+// MUSIC CONTROLS
+
+play.onclick=async()=>{
+
+    if(!music.paused) {
+
+        music.pause();
+        return;
+    }
+
+    if(music.ended) {
+        music.currentTime=0;
+    }
+
+    try {
+        await music.play();
+    } catch(error) {
+
+        alert(
+            "Please keep music.mpeg in the same folder as index.html."
+        );
+    }
+};
+
+music.onplay=()=>{
+    play.textContent="❚❚";
+};
+
+music.onpause=()=>{
+    play.textContent="▶";
+};
+
+music.onended=()=>{
+    play.textContent="↻";
+};
+
+timeline.oninput=()=>{
+
+    if(Number.isFinite(music.duration)) {
+
+        music.currentTime=
+            Number(timeline.value)/59*
+            music.duration;
+    }
+};
+
+window.addEventListener("keydown",e=>{
+
+    if(
+        e.code==="Space" &&
+        e.target!==timeline &&
+        e.target!==play
+    ) {
+        e.preventDefault();
+        play.click();
+    }
+});
+
+render();
+
+</script>
+
+</body>
+</html>
